@@ -1,0 +1,19 @@
+{
+  "people": [
+    {"id":"p1","name":"Alex"},
+    {"id":"p2","name":"Jordan"}
+  ],
+  "projects": [
+    {"id":"pr1","name":"App Factory","category":"Work"},
+    {"id":"pr2","name":"Fitness","category":"Personal"}
+  ],
+  "events": [
+    {"id":"e1","title":"Design review","dayOffset":0,"start":"09:00","end":"10:00","projectId":"pr1","personIds":["p1"],"allDay":false},
+    {"id":"e2","title":"Boxing session","dayOffset":0,"start":"18:00","end":"19:00","projectId":"pr2","personIds":[],"allDay":false},
+    {"id":"e3","title":"Demo day","dayOffset":3,"projectId":"pr1","personIds":["p1","p2"],"allDay":true}
+  ],
+  "tasks": [
+    {"id":"t1","title":"Prepare the prototype","dueDayOffset":2,"projectId":"pr1","completed":false},
+    {"id":"t2","title":"Plan weekly training","dueDayOffset":1,"projectId":"pr2","completed":false}
+  ]
+}

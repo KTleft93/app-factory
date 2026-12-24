@@ -1,0 +1,2 @@
+openai-agents
+fastmcp>=2,<4
