@@ -1,4 +1,4 @@
-# GitHub App Factory — 30-minute MVP
+# GitHub App Factory 
 
 Turn a written specification and related datasets into a generated web app and
 a deployed GitHub Pages URL. No Docker, Conda, or local runtime required.
@@ -62,32 +62,8 @@ The generated files are downloadable from the run's **generated-apps**
 artifact (retained 7 days). The output is not committed to your Git repo.
 The Pages deployment remains hosted after the runner shuts down.
 
-## 3. Create another application
 
-Add `apps/finance-tracker/prompt.md` and optionally
-`apps/finance-tracker/data/transactions.csv` (synthetic data only).
-Commit to the default branch, then run the workflow again.
-
-Each folder is discovered automatically, with no calendar-specific logic in
-the agent or runtime. The app slug becomes its URL path.
-
-```text
-apps/
-  calendar/
-    prompt.md
-    data/calendar.json
-  finance-tracker/
-    prompt.md
-    data/transactions.csv
-```
-
-All committed app prompts regenerate on each run. The entire catalog is
-deployed together; this avoids dropping previously defined apps. For this MVP,
-there is no incremental generation cache or automatic commit; generated data
-and browser state are separate. Run time and API costs rise with the number
-of applications. Prompts max 64 KiB; datasets max 256 KiB/file and 512 KiB/app.
-
-## 4. What each component does
+## 3. What each component does
 
 ```text
 GitHub Actions (hosted Ubuntu)
@@ -127,47 +103,3 @@ the current app path; this is a practical guard, not a hardened sandbox.
 Review any generated code before using sensitive input or opening in a trusted
 browser session. GitHub Pages apps share an origin; localStorage is not a
 security isolation boundary between apps.
-
-## 5. Development / troubleshooting
-
-Read the failed job log. In Generate, check secrets, model access, rate limits
-and MCP errors. In Verify, a failed smoke test blocks deployment; download
-the generated-apps artifact, inspect the errors, refine the prompt and rerun.
-Structural errors are repaired automatically; browser-test failures currently
-require a new run (no automatic browser repair loop). Browser tests confirm
-startup only, not every CRUD interaction, accessibility or business rule.
-
-Optional local development (Python 3.11+, Node installed; not required for
-GitHub deployment):
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m unittest discover -s tests -v
-# Set OPENAI_API_KEY in your shell or via IDE environment, then:
-python agent.py
-python -m http.server 8080 --directory dist
-```
-
-Your local catalog is then http://localhost:8080/.
-To run the browser test locally, install requirements-test.txt and
-`python -m playwright install chromium`, unset OPENAI_API_KEY, then run
-`python smoke_test.py`.
-
-## Scope and next step
-
-This MVP targets static browser artifacts (HTML, CSS, JavaScript and data).
-It is application-agnostic, not a universal arbitrary-language execution
-environment. GitHub Pages cannot host Flask, Express, SQL databases, or
-long-running servers. Calendar edits are local to one browser. A future
-extension can add a manifest mapping each app to a vetted build/runtime,
-e.g. Vite producing dist/, or a backend deployed to a service with persistent
-compute. Keep generated-code execution isolated from secrets and deployment
-credentials. Lock dependency versions and action SHAs in a production setup.
-
-References:
-- https://openai.github.io/openai-agents-python/mcp/
-- https://gofastmcp.com/docs/servers/server
-- https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages
-- https://playwright.dev/python/docs/ci
