@@ -2,6 +2,12 @@ name: Generate and deploy apps
 
 on:
   workflow_dispatch:
+    inputs:
+      app_name:
+        description: 'Application folder (blank = all apps)'
+        required: false
+        default: 'budgeting'
+        type: string
 
 permissions:
   contents: read
@@ -12,31 +18,27 @@ concurrency:
 
 jobs:
   generate:
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 20
-
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
-
-      - name: Generate applications
+      - name: Generate selected apps
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_MODEL: gpt-4.1-mini
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-4.1-mini' }}
+          APP_NAME: ${{ inputs.app_name }}
         run: python agent.py
-
       - uses: actions/upload-artifact@v4
         with:
           name: generated-apps
@@ -46,45 +48,121 @@ jobs:
   verify:
     needs: generate
     runs-on: ubuntu-latest
-
+    timeout-minutes: 8
+    outputs:
+      smoke: ${{ steps.smoke.outcome }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-
       - uses: actions/download-artifact@v4
         with:
           name: generated-apps
           path: dist
-
       - name: Install browser
         run: |
           python -m pip install -r requirements-test.txt
           python -m playwright install --with-deps chromium
-
-      - name: Test applications
+      - name: Test generated applications
+        id: smoke
+        continue-on-error: true
         run: python smoke_test.py
+      - name: Save browser failure
+        if: steps.smoke.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-report
+          path: verify-report.json
+          if-no-files-found: error
+      - name: Upload verified site
+        if: steps.smoke.outcome == 'success'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist/
 
-      - uses: actions/upload-pages-artifact@v4
+  repair:
+    needs: verify
+    if: needs.verify.outputs.smoke == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: generated-apps
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: verify-report
+          path: .
+      - name: Install agent dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Repair failed app (once)
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-4.1-mini' }}
+        run: python repair.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: repaired-apps
+          path: dist/
+          if-no-files-found: error
+
+  reverify:
+    needs: repair
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: repaired-apps
+          path: dist
+      - name: Install browser
+        run: |
+          python -m pip install -r requirements-test.txt
+          python -m playwright install --with-deps chromium
+      - name: Retest applications
+        run: python smoke_test.py
+      - name: Save final diagnostic
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reverify-report
+          path: verify-report.json
+          if-no-files-found: warn
+      - name: Upload repaired and verified site
+        uses: actions/upload-pages-artifact@v4
         with:
           path: dist/
 
   deploy:
-    needs: verify
+    needs: [verify, reverify]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && (needs.verify.outputs.smoke == 'success' || needs.reverify.result == 'success') }}
     runs-on: ubuntu-latest
-
+    timeout-minutes: 5
     permissions:
       pages: write
       id-token: write
-
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-
     steps:
       - name: Deploy
         id: deployment
