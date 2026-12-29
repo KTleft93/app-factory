@@ -10,7 +10,8 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 
-def smoke(dist: Path):
+def smoke(dist: Path, report: Path = Path("verify-report.json")):
+    report.unlink(missing_ok=True)
     if os.getenv("OPENAI_API_KEY"):
         raise RuntimeError("Do not run generated application code with the API key present.")
     names = json.loads((dist / "catalog.json").read_text())
@@ -38,6 +39,7 @@ def smoke(dist: Path):
                 headless=True,
             )
             for name in names:
+                print(f"Verifying {name}...", flush=True)
                 context = browser.new_context(service_workers="block")
                 page = context.new_page()
                 errors = []
@@ -67,6 +69,15 @@ def smoke(dist: Path):
                     if errors:
                         raise RuntimeError("; ".join(errors))
                     print(f"PASS: {name} loaded, rendered and initialized.")
+                except Exception as exc:
+                    detail = {
+                        "app": name,
+                        "error": str(exc)[:4000],
+                        "browser_errors": [str(error)[:1000] for error in errors[:20]],
+                    }
+                    report.write_text(json.dumps(detail, indent=2), encoding="utf-8")
+                    print(f"FAIL: {name}; diagnostic written to {report}", flush=True)
+                    raise
                 finally:
                     context.close()
             browser.close()
@@ -79,4 +90,6 @@ def smoke(dist: Path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--dist", type=Path, default=Path("dist"))
-    smoke(parser.parse_args().dist.resolve())
+    parser.add_argument("--report", type=Path, default=Path("verify-report.json"))
+    args = parser.parse_args()
+    smoke(args.dist.resolve(), args.report)
