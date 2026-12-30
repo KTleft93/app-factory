@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from runtime import safe_path, validate, secure_html, catalog, CSP
+from runtime import safe_path, validate, secure_html, catalog, CSP, package
 
 
 class RuntimeTests(unittest.TestCase):
@@ -36,6 +36,26 @@ class RuntimeTests(unittest.TestCase):
     def test_remote_and_inline_assets_rejected(self):
         (self.root / "index.html").write_text('<html><head><script src="https://example.com/app.js"></script><style>body{}</style></head><body></body></html>')
         self.assertEqual(len(validate(self.root)), 2)
+
+    def test_package_keeps_all_source_apps_but_not_prompts(self):
+        apps = self.root / "apps"
+        dist = self.root / "dist"
+        for name in ("budgeting", "inventory"):
+            src = apps / name / "src"
+            src.mkdir(parents=True)
+            (src / "index.html").write_text("<html><head></head><body>App</body></html>")
+            (src.parent / "prompt.md").write_text("Not for publication")
+        (apps / "calendar").mkdir()
+        (apps / "calendar" / "prompt.md").write_text("No source yet")
+        self.assertEqual(package(apps, dist, "budgeting"), ["budgeting", "inventory"])
+        self.assertTrue((dist / "inventory" / "index.html").is_file())
+        self.assertFalse((dist / "calendar").exists())
+        self.assertFalse((dist / "budgeting" / "prompt.md").exists())
+        self.assertNotIn(CSP, (apps / "budgeting" / "src" / "index.html").read_text())
+        with self.assertRaises(ValueError):
+            package(apps, dist, "calendar")
+        with self.assertRaises(ValueError):
+            package(apps, dist, "../bad")
 
     def test_security_policy_and_catalog(self):
         app = self.root / "calendar"

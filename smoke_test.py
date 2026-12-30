@@ -8,7 +8,21 @@ from pathlib import Path
 from threading import Thread
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
-from budgeting_test import test_budgeting
+from importlib.util import spec_from_file_location, module_from_spec
+
+ROOT = Path(__file__).resolve().parent
+
+
+def run_app_test(name, page, dist):
+    """Load a trusted test from checkout, never generated source."""
+    path = ROOT / "apps" / name / "tests" / "test_app.py"
+    if not path.is_file():
+        print(f"NOTICE: {name} has only generic startup coverage.")
+        return
+    spec = spec_from_file_location(f"test_{name}", path)
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.test_app(page, dist / name)
 
 
 def format_page_error(error):
@@ -36,7 +50,8 @@ def smoke(dist: Path, report: Path = Path("verify-report.json")):
     if os.getenv("OPENAI_API_KEY"):
         raise RuntimeError("Do not run generated application code with the API key present.")
     names = json.loads((dist / "catalog.json").read_text())
-    if not names:
+    from runtime import SLUG
+    if not isinstance(names, list) or not names or any(not isinstance(n, str) or not SLUG.fullmatch(n) for n in names):
         raise RuntimeError("No apps to test.")
     # A repository-scoped Pages URL, not domain root, catches hard-coded root URLs.
     class Handler(SimpleHTTPRequestHandler):
@@ -119,11 +134,10 @@ def smoke(dist: Path, report: Path = Path("verify-report.json")):
                     if errors:
                         raise RuntimeError("; ".join(errors))
                     print(f"PASS: {name} loaded, rendered and initialized.")
-                    if name == "budgeting":
-                        phase = "budgeting_csv_import"
-                        test_budgeting(page)
-                        if errors:
-                            raise RuntimeError("; ".join(errors))
+                    phase = "functional"
+                    run_app_test(name, page, dist)
+                    if errors:
+                        raise RuntimeError("; ".join(errors))
                 except Exception as exc:
                     detail = {
                         "app": name,

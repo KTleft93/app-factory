@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spending | CSV dashboard</title>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<main class="shell">
+<header class="top"><div><p class="eyebrow">PERSONAL FINANCE</p><h1>Spending overview</h1><p class="muted">Import your bank transactions and see where your money went.</p></div><span class="private">● Local processing</span></header>
+<section class="import panel">
+  <div><h2>Import transactions</h2><p class="muted">Five bank CSV columns. Data stays in this browser session.</p></div>
+  <div class="actions"><label class="button primary">Choose CSV<input id="file" data-testid="csv-upload" type="file" accept=".csv,.txt,text/csv,text/plain"></label><button id="demo" class="button">Try example</button></div>
+  <label class="format">Date format <select id="date-format"><option value="mdy">MM/DD/YY (bank export)</option><option value="ymd">YY/MM/DD</option></select></label>
+  <p id="status" class="status" role="status" aria-live="polite">Choose a CSV to get started.</p>
+  <div id="diagnostics" class="diagnostics" hidden><div><strong id="row-count">0</strong><span>Rows detected</span></div><div><strong id="parsed-count" data-testid="import-parsed-count">0</strong><span>Accepted</span></div><div><strong id="rejected-count" data-testid="import-rejected-count">0</strong><span>Rejected</span></div><div><strong id="unknown-count">0</strong><span>Unknown type</span></div></div>
+  <details id="rejections" hidden><summary>See rejected rows</summary><ul id="rejection-list"></ul></details>
+  <div id="unknown-types" hidden></div>
+</section>
+<div id="dashboard" hidden>
+  <section class="metric-grid">
+    <article class="panel metric"><p>Total spending</p><strong id="spending" data-testid="total-spending">$0.00</strong><span id="expense-count" class="muted"></span></article>
+    <article class="panel metric"><p>Total income</p><strong id="income" data-testid="total-income">$0.00</strong><span class="muted">Credits in selected view</span></article>
+    <article class="panel metric"><p>Transactions</p><strong id="txn-count" data-testid="transaction-count">0</strong><span id="period" class="muted"></span></article>
+    <article class="panel metric"><p>Income less spending</p><strong id="net">$0.00</strong><span class="muted">Transfers excluded</span></article>
+  </section>
+  <section class="panel chart-panel"><div class="section-head"><div><h2>Spending by category</h2><p class="muted" id="chart-subtitle">Gross spending, excluding transfers.</p></div><button id="clear-filter" class="text-button" hidden>Show all categories</button></div><div id="chart" data-testid="spending-chart"></div></section>
+  <section class="panel transactions"><div class="section-head"><div><h2>Transactions</h2><p class="muted" id="table-summary"></p></div><div class="actions"><button id="reset" class="button">Clear data</button></div></div>
+    <div class="filters"><label>From<input id="from" type="date"></label><label>To<input id="to" type="date"></label><label>Search<input id="search" type="search" placeholder="Merchant or description"></label><label>Category<select id="category"><option value="">All categories</option></select></label></div>
+    <div class="table-scroll"><table><thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Type</th><th class="num">Amount</th><th class="num">Balance</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="paging"><button id="prev" class="button">Previous</button><span id="page-label" class="muted"></span><button id="next" class="button">Next</button></div>
+  </section>
+</div>
+<footer>Data is held in memory only. Refresh or clear data to remove it. No account connections or network requests.</footer>
+</main>
+<script src="./core.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>

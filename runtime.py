@@ -50,8 +50,8 @@ class HTMLCheck(HTMLParser):
             tag == "script" and not attrs.get("src")
         ):
             self.errors.append(f"Unsupported tag or inline code: {tag}")
-        if tag == "meta" and attrs.get("http-equiv", "").lower() == "refresh":
-            self.errors.append("Meta refresh is not allowed.")
+        if tag == "meta" and attrs.get("http-equiv", "").lower() in {"refresh", "content-security-policy"}:
+            self.errors.append("Runtime owns CSP; meta refresh is not allowed.")
         if any(k == "style" or k.startswith("on") for k in attrs):
             self.errors.append("Use external CSS classes and JS event listeners.")
         refs = []
@@ -133,3 +133,41 @@ def catalog(dist: Path, names: list[str]):
         "padding:20px;border:1px solid #d5dbd5;border-radius:10px;text-decoration:none;color:inherit}"
         "a:hover{border-color:#28715c}", encoding="utf-8")
     (dist / "catalog.json").write_text(json.dumps(names), encoding="utf-8")
+
+
+def package(apps: Path, dist: Path, selected: str) -> list[str]:
+    """Package all source-backed apps so deployment never removes other apps."""
+    import shutil
+    if not SLUG.fullmatch(selected):
+        raise ValueError("Invalid application slug.")
+    if not (apps / selected / "src" / "index.html").is_file():
+        raise ValueError(f"{selected}: missing src/index.html. Create it first.")
+    if dist.exists():
+        shutil.rmtree(dist)
+    dist.mkdir(parents=True)
+    names = []
+    for app in sorted(apps.iterdir()):
+        src = app / "src"
+        if not (src / "index.html").is_file():
+            continue  # Ignore prompt-only application folders.
+        if not SLUG.fullmatch(app.name) or app.is_symlink() or src.is_symlink():
+            raise ValueError(f"Invalid app source: {app.name}")
+        errors = validate(src)
+        if errors:
+            raise ValueError(f"{app.name}: " + "; ".join(errors))
+        out = dist / app.name
+        out.mkdir()
+        for name in files(src, SOURCE):
+            target = safe_path(out, name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(safe_path(src, name), target)
+        secure_html(out)
+        names.append(app.name)
+    catalog(dist, names)
+    return names
+
+
+if __name__ == "__main__":
+    root = Path(__file__).resolve().parent
+    names = package(root / "apps", root / "dist", os.environ.get("APP_NAME", "budgeting"))
+    print("Packaged:", ", ".join(names))

@@ -1,105 +1,84 @@
-# GitHub App Factory 
+# App Factory v2
 
-Turn a written specification and related datasets into a generated web app and
-a deployed GitHub Pages URL. No Docker, Conda, or local runtime required.
+A reusable GitHub Actions + OpenAI Agents SDK + FastMCP pipeline for static
+browser apps. The repository is the source of truth; the AI edits source
+only when explicitly requested. The default deploy mode makes no API calls.
 
-## 1. Set up once (5–10 minutes)
+## One-time migration from v1
 
-1. Create a GitHub repository named `app-factory` (or another name). Extract
-   this ZIP and upload the contents of its root folder, including the hidden
-   `.github/workflows/build-apps.yml` path, to your default branch.
-   For Git CLI, from the extracted folder:
+1. Create a backup branch of your current repo.
+2. Extract this archive and copy its contents into the repository root,
+   including the hidden directory .github/workflows and .gitignore.
+   Replace matching files; do not copy a containing folder into your repo.
+3. Delete the legacy root files repair.py, budgeting_test.py,
+   budgeting-test-contract.md and test_runtime.py if present. Their work
+   is replaced by the new workflow, app-local tests and tests/test_runtime.py.
+   Remove apps/calendar/ only if its prompt was repurposed for budgeting and
+   you don't want to retain it. Prompt-only folders are ignored on deployment.
+4. Commit the replacement files. In Settings > Pages, set the source to
+   GitHub Actions. Keep OPENAI_API_KEY as an Actions secret if you want
+   create/update. OPENAI_MODEL is optional.
+5. Actions > App Factory > Run workflow > app_name budgeting, mode deploy.
+   On success the deployment URL is in the deploy job. The app is at
+   /app-factory/budgeting/ on the Pages site (if using default project URL).
 
-   ```bash
-   git init -b main
-   git add .
-   git commit -m "Initial app factory"
-   git remote add origin https://github.com/YOUR_USERNAME/app-factory.git
-   git push -u origin main
-   ```
+## Modes
 
-   Replace YOUR_USERNAME and use an empty repository. Alternatively, create
-   the workflow in GitHub via Add file > Create new file at its exact path.
-2. Repository Settings > Secrets and variables > Actions > New repository
-   secret: name it `OPENAI_API_KEY`, paste your OpenAI API key.
-3. Settings > Pages > Build and deployment > Source: select GitHub Actions.
-4. Optional: create a repository variable named `OPENAI_MODEL` to override
-   the default gpt-4.1-mini with a model your API project can access.
+- **deploy:** validates, packages all source-backed apps, runs trusted tests
+  in a clean job, deploys. No OpenAI dependencies are installed or key passed.
+- **create:** select a new slug. Provide prompt.md under apps/slug/ or a
+  specification in change_request. Creates a review candidate, not a release.
+- **update:** select an existing slug and enter a specific change request.
+  Agent edits only the selected app's src folder. Existing core.js is
+  protected unless allow_core_changes is checked.
 
-**Privacy:** GitHub Pages normally publishes publicly accessible websites.
-Use synthetic/non-sensitive prompts and input datasets. A private repository
-does not automatically mean a private website. Relevant inputs and generated
-source go to the OpenAI API. Never commit real credentials, account data,
-private calendar events or sensitive documents.
+Create/update have one agent invocation (12 maximum turns, six-minute
+wall-clock cap); no automatic repair retry. Inspect the failure report and
+request a targeted update rather than spend tokens automatically.
+The whole workflow is limited by GitHub job timeouts; those bounds are not
+a fixed token or dollar cap.
 
-## 2. Generate and view (one click plus opening the URL)
+## Review and publish a candidate
 
-GitHub > Actions > Generate and deploy apps > Run workflow. Select the default
-branch. The workflow creates three jobs:
+1. Wait for verify to pass. If it fails, download verify-report from the
+   Actions run and review the candidate-source artifact. Do not publish.
+2. Download candidate-source and extract it at the repository root. It contains
+   apps/<slug>/src and prompt.md. Review the source changes before committing.
+3. Commit approved changes. Run App Factory in deploy mode. This retests and
+   publishes the committed code. No extra model call is needed.
+4. Open the Pages URL. See the catalog at its root.
 
-- Generate: install dependencies, run unit tests, use the model with MCP to
-  generate complete files and repair structural/syntax errors (up to 3 attempts).
-  The API key is injected only into the generation step.
-- Verify: download the generated source artifact into a clean runner; use an
-  actual Chromium browser with Playwright to check startup and page errors.
-  No OpenAI key is present in this job. The smoke test serves a repository
-  subpath to catch incorrectly hard-coded absolute URLs.
-- Deploy: upload verified output to GitHub Pages. This job alone has Pages
-  deployment permissions. If generation or testing fails, deployment is skipped.
+New apps without an app-local test receive startup-only coverage. Add trusted
+apps/<slug>/tests/test_app.py with a function test_app(page, source) when you
+need functional coverage. The verifier imports the tests from the checked-out
+repository, not the generated artifact. Do not let the agent edit these tests.
+The budgeting regression tests upload only synthetic data and check totals,
+dates, categories, chart visibility, filtering and reset.
 
-Open the URL on the successful deployment run, or Settings > Pages. For a
-repository named app-factory, it is normally:
+## Local verification
 
-- Catalog: https://YOUR_USERNAME.github.io/app-factory/
-- Calendar: https://YOUR_USERNAME.github.io/app-factory/calendar/
+From the repository root, with Python 3.12 and Node installed:
 
-GitHub may assign a different URL depending on your Pages configuration. The
-run may take several minutes. Actual model generation, browser startup, and
-first-time runner installs vary; 30 minutes is the MVP development target,
-not a guaranteed completion time. API usage is billed separately.
+    python -m unittest discover -s tests -v
+    APP_NAME=budgeting python runtime.py
+    node apps/budgeting/tests/test-core.cjs dist/budgeting/core.js
+    node apps/budgeting/tests/test-ui.cjs dist/budgeting
+    python -m pip install -r requirements-test.txt
+    python -m playwright install chromium
+    python smoke_test.py
 
-The generated files are downloadable from the run's **generated-apps**
-artifact (retained 7 days). The output is not committed to your Git repo.
-The Pages deployment remains hosted after the runner shuts down.
+The Node UI harness is a simulation, not a substitute for real Chromium.
 
+## Security and scope
 
-## 3. What each component does
+Static HTML/JS/CSS only. No arbitrary backend execution. The agent has bounded
+MCP file operations, not a terminal. Browser code is verified in a separate
+job without OPENAI_API_KEY. CSP and request interception are practical controls,
+not a hardened sandbox. Review generated code before deployment or opening
+private CSVs; GitHub Pages apps share an origin. Do not commit or submit real
+transaction files, account data, or credentials. The bundled budgeting baseline
+processes uploads in memory and makes no network calls.
 
-```text
-GitHub Actions (hosted Ubuntu)
-  generate job
-    agent.py  -->  OpenAI API
-       |
-       | MCP stdio (local subprocess)
-       v
-    server.py
-    list_data / read_data / write_file / read_file / list_files / validate_app
-       |
-       v
-    runtime.py --> dist/<app-slug>/
-       |
-       v
-  generated-apps artifact
-       |
-       v
-  verify job (fresh runner, no API key)
-    smoke_test.py --> headless Chromium
-       |
-       v
-  Pages artifact --> deploy job --> public URL
-```
-
-The MCP server is not a public HTTP endpoint and does not need its own host.
-The Agents SDK starts it over stdin/stdout. It imports standalone FastMCP
-(`from fastmcp import FastMCP`), avoiding the previously removed
-`mcp.server.fastmcp` import.
-
-The runtime checks file paths, local HTML references, JSON parsing, JavaScript
-syntax via Node (parse only), and injects a restrictive meta Content Security
-Policy. It does not execute generated JS in the key-bearing generator job.
-The smoke test executes generated JS in a fresh job, checks visible text, a
-ready flag and the absence of page/network errors. It blocks requests outside
-the current app path; this is a practical guard, not a hardened sandbox.
-Review any generated code before using sensitive input or opening in a trusted
-browser session. GitHub Pages apps share an origin; localStorage is not a
-security isolation boundary between apps.
+Only src/ files from supported web formats are published. Tests, prompts and
+model credentials are not copied into dist/. All source-backed apps are included
+each time to prevent an update from deleting other applications from Pages.

@@ -6,6 +6,7 @@ from runtime import safe_path, files, validate, SOURCE, INPUT, LIMIT
 
 ROOT = Path(sys.argv[1]).resolve()
 DATA = Path(sys.argv[2]).resolve()
+PROTECT_CORE = len(sys.argv) < 4 or sys.argv[3] != "allow"
 mcp = FastMCP("App Factory Files")
 
 
@@ -13,6 +14,8 @@ mcp = FastMCP("App Factory Files")
 def write_file(path: str, content: str) -> str:
     """Write complete UTF-8 frontend source or app-local data in this app."""
     p = safe_path(ROOT, path)
+    if PROTECT_CORE and p.name == "core.js":
+        raise ValueError("core.js is protected; explicitly allow logic changes first.")
     if p.suffix.lower() not in SOURCE or len(content.encode()) > LIMIT:
         raise ValueError("Unsupported file type or file exceeds 256 KiB.")
     p.parent.mkdir(parents=True, exist_ok=True)
