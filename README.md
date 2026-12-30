@@ -1,4 +1,4 @@
-# App Factory 
+# Localized CSV Budgeting
 
 A reusable GitHub Actions + OpenAI Agents SDK + FastMCP pipeline for static
 browser apps. The repository is the source of truth; the AI edits source
