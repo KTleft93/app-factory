@@ -1,6 +1,6 @@
-Build a modern personal finance dashboard that imports bank
-transaction CSV files, automatically categorizes spending,
-and produces interactive financial visualizations.
+Build a sophisticated personal finance dashboard that imports bank
+transaction CSV files, automatically categorizes spending, and
+provides interactive financial analytics and budgeting tools.
 
 CSV SCHEMA:
 - Transaction Description
@@ -10,38 +10,43 @@ CSV SCHEMA:
 - Balance
 
 CSV FORMAT:
-- Transaction Date uses YY/MM/DD.
-- Example: 24/03/15 represents March 15, 2024.
+- Transaction Date uses MM/DD/YY.
+- 12/28/26 represents December 28, 2026.
+- 10/05/26 represents October 5, 2026.
 - Interpret two-digit years as 2000–2099.
-- Explicitly parse and validate dates; do not rely on automatic
-  JavaScript date parsing.
-- Transaction Amount and Balance contain positive decimal
-  numbers without negative signs or thousands separators.
+- Explicitly parse month, day, and year.
+- Validate actual calendar dates.
+- Normalize dates internally to YYYY-MM-DD.
+- Never rely on automatic JavaScript date parsing for two-digit years.
+- Avoid timezone conversions that change transaction dates.
+- Transaction Amount and Balance contain unsigned decimal numbers
+  without negative signs or thousands separators.
 - Example amounts: 45.99, 1500.00, 2000.50.
 - Determine transaction direction using Transaction Type,
   never by assuming expenses have negative amounts.
-- Normalize transaction types and headers case-insensitively.
 
 DATA PROCESSING:
-- Support any number of transactions across any date range.
+- Support variable transaction counts and arbitrary date ranges.
 - Handle whitespace, blank rows, quoted fields, and UTF-8 BOM.
-- Classify debits as expenses and credits as income.
-- Distinguish refunds, transfers, and credit card payments
-  from regular spending.
-- Avoid double-counting internal transfers.
-- Validate numerical amounts and report rejected records.
-- Default to the entire imported date range after CSV upload.
-- Automatically refresh all metrics, charts, and tables
-  after importing transactions.
+- Normalize column headers and transaction types case-insensitively.
+- Classify DEBIT as expenses and CREDIT as income.
+- Recognize refunds, transfers, and credit card payments.
+- Exclude internal transfers from spending and income.
+- Avoid double-counting internal transfers and credit card payments.
+- Validate numerical amounts and calendar dates.
+- Report rejected records with row numbers and specific reasons.
+- Never silently discard valid transactions.
+- Default to the entire imported date range after uploading a CSV.
+- Recalculate all metrics and visualizations immediately after import.
 
 TRANSACTION CATEGORIZATION:
-- Categorize transactions primarily by Transaction Description.
-- Normalize merchant names and use case-insensitive merchant
-  matching and keyword-based categorization rules.
+- Categorize transactions using Transaction Description.
+- Normalize merchant names and apply consistent, case-insensitive
+  merchant matching and keyword-based categorization rules.
 - Support the following categories:
+  - Housing & Rent
   - Groceries
   - Restaurants & Dining
-  - Housing & Rent
   - Utilities
   - Transportation & Fuel
   - Automotive
@@ -58,34 +63,43 @@ TRANSACTION CATEGORIZATION:
   - Transfers
   - Other
   - Uncategorized
-- WHOLE FOODS should map to Groceries.
-- STARBUCKS should map to Restaurants & Dining.
-- SHELL GAS should map to Transportation & Fuel.
-- PAYROLL should map to Income.
-- ACCOUNT TRANSFER should map to Transfers.
-- Use general merchant rules, not hardcoded sample transactions.
-- Allow manual recategorization and custom categories.
-- Remember merchant categorization rules for future imports.
+
+Merchant classification examples:
+- WHOLE FOODS: Groceries
+- STARBUCKS: Restaurants & Dining
+- SHELL GAS: Transportation & Fuel
+- PAYROLL: Income
+- ACCOUNT TRANSFER: Transfers
+
+Use general merchant classification rules.
+Never hardcode sample transactions or test results.
+Allow manual recategorization and custom categories.
+Remember merchant categorization rules for future imports.
 
 DASHBOARD:
-- Display total income, total spending, net cash flow,
-  latest account balance, and transaction count.
-- Display spending amount, transaction count, and percentage
-  of total spending for each category.
-- Identify highest-spending merchants.
-- Sort spending categories by descending amount.
+- Total spending
+- Total income
+- Net cash flow
+- Latest available account balance
+- Total transaction count
+- Average daily spending
+- Highest-spending merchants
+- Spending amount by category
+- Transaction count by category
+- Percentage of total spending by category
+
+Sort expense categories by descending spending amount.
+All financial metrics must derive from actual imported transactions.
 
 VISUALIZATIONS:
-- Interactive donut chart displaying spending distribution.
+- Interactive donut chart showing spending distribution.
 - Horizontal bar chart comparing spending categories.
-- Time-series chart displaying income and spending trends.
-- Monthly spending comparison when multiple months exist.
-- Automatically adapt chart granularity to the selected
-  time period.
-- Use consistent category colors across all charts.
-- Include clear legends, currency values, percentages,
-  and interactive tooltips.
-- Clicking a category should reveal its transactions.
+- Time-series chart showing income and spending trends.
+- Monthly spending comparison across available months.
+- Automatically adjust time-series granularity to the selected period.
+- Include currency values, percentages, legends, and hover tooltips.
+- Use consistent category colors across visualizations.
+- Clicking a category reveals its underlying transactions.
 - Render charts using native SVG or Canvas.
 
 CHART VALIDATION:
@@ -94,97 +108,152 @@ CHART VALIDATION:
 - Prevent division by zero.
 - Never generate SVG coordinates containing NaN,
   Infinity, or undefined.
-- Do not display misleading empty charts when parsing fails.
-- Explain why spending data is unavailable.
+- Ensure chart data matches the filtered transaction dataset.
+- Display useful explanations when there is no spending data.
+- Do not conceal parsing errors behind empty charts.
 
 FILTERING:
-- Provide custom start and end dates.
+- Support custom start and end dates.
 - Include presets for all dates, this month, last month,
   last 30 days, last 90 days, and year to date.
-- Filter by merchant, category, and transaction type.
+- Default to all imported dates after CSV upload.
+- Filter by category, merchant, and transaction type.
 - Support transaction description search.
-- Recalculate all metrics and charts when filters change.
+- Update every relevant metric, chart, and table when filters change.
 
 TRANSACTION TABLE:
-- Display date, description, category, type, amount,
-  and balance.
-- Support sorting, searching, filtering, and pagination.
-- Allow users to edit transaction categories.
-- Support exporting categorized transactions as CSV.
+- Display date, description, category, transaction type,
+  amount, and balance.
+- Implement sorting, filtering, searching, and pagination.
 - Display at least six transactions on the initial page.
+- Allow users to edit transaction categories directly.
+- Allow exporting categorized transactions as CSV.
 
 BUDGETING:
-- Allow users to set monthly spending limits by category.
-- Display actual spending versus budgeted spending.
+- Allow users to define monthly spending limits by category.
+- Compare actual spending with budgeted spending.
 - Display remaining budget and percentage utilized.
-- Clearly highlight categories that exceed their budgets.
+- Clearly indicate categories that exceed their budgets.
+- Preserve budgeting preferences between sessions.
 
 IMPORT DIAGNOSTICS:
-After uploading a CSV, display:
+Following CSV upload, display:
 - Total rows detected
 - Successfully parsed transactions
-- Rejected records and rejection reasons
-- Expense and income transaction counts
+- Rejected transaction count
+- Rejection reasons and row numbers
+- Expense transaction count
+- Income transaction count
+- Transfer transaction count
 - Uncategorized transaction count
 - Earliest and latest transaction dates
 - Total detected spending
 
+The import diagnostics must reflect actual processing results.
+Never reject valid dates or silently discard valid transactions.
+
 DESIGN:
-- Sophisticated, minimalist financial dashboard.
-- Warm off-white backgrounds and charcoal typography.
-- Muted green accents and a refined chart color palette.
-- Strong visual hierarchy and generous whitespace.
-- Clean, readable charts with subtle gridlines.
-- Avoid excessive gradients and decorative elements.
-- Responsive desktop and mobile layouts.
-- Provide meaningful empty states and error messages.
+- Create a sophisticated, minimalist financial dashboard.
+- Use warm off-white backgrounds and charcoal typography.
+- Use muted green accents and a refined chart color palette.
+- Emphasize readability, whitespace, and visual hierarchy.
+- Provide elegant charts with subtle gridlines.
+- Use consistent spacing, typography, and component styling.
+- Avoid excessive gradients, decorative elements, and clutter.
+- Support responsive desktop and mobile layouts.
+- Include helpful empty states and clear error messages.
 
 PRIVACY:
-- Process financial data entirely inside the browser.
+- Process all uploaded financial data entirely in the browser.
 - Never transmit transactions to external services.
 - Store transactions, budgets, and categorization rules
   locally using IndexedDB.
-- Support exporting and permanently deleting stored data.
-- Never replace imported data with hardcoded sample data.
+- Allow users to export and permanently delete stored data.
+- Do not embed actual personal financial data in source code.
+- Never replace imported transactions with hardcoded sample data.
 
 AUTOMATED FUNCTIONAL TEST CONTRACT:
-Add the following data-testid attributes to visible,
-functional UI elements:
 
-- csv-upload: actual input element of type file.
-- total-spending: calculated spending formatted to cents.
-- total-income: calculated income formatted to cents.
-- transaction-count: total imported transaction count.
-- transaction-row: each visible transaction row containing
-  merchant, category, and amount.
-- category-row: each expense category summary row.
-- category-count: transaction count within each category-row.
-- spending-chart: visible SVG or Canvas spending chart.
+Add the following data-testid attributes to actual visible
+and functional UI components:
 
-Selecting a CSV must automatically parse, categorize,
-store, and display its transactions.
+csv-upload:
+- Actual input element of type file.
+- Selecting a CSV automatically initiates processing.
 
-Ensure all values and chart elements represent real
-calculations. Never hardcode test results or create hidden
-elements to bypass functional assertions.
+import-parsed-count:
+- Visible numeric count of successfully parsed transactions.
+- The element contains only the numeric count.
+
+import-rejected-count:
+- Visible numeric count of rejected transactions.
+- The element contains only the numeric count.
+
+total-spending:
+- Calculated spending formatted to two decimal places.
+
+total-income:
+- Calculated income formatted to two decimal places.
+
+transaction-count:
+- Total imported transaction count.
+
+transaction-row:
+- Each displayed transaction row.
+- Contains merchant, category, amount, and date.
+
+transaction-date:
+- Visible time element inside each transaction row.
+- Include a datetime attribute using normalized YYYY-MM-DD.
+- Display the corresponding human-readable date.
+- Example:
+  <time data-testid="transaction-date" datetime="2026-12-28">
+    Dec 28, 2026
+  </time>
+
+category-row:
+- Each expense category summary row.
+- Contains the category name and calculated spending amount.
+
+category-count:
+- Visible transaction count within each category-row.
+
+spending-chart:
+- Visible SVG or Canvas showing spending distribution.
+- Render actual graphical marks representing category spending.
+
+FUNCTIONAL ACCEPTANCE REQUIREMENTS:
+- Every valid synthetic CSV transaction must be accepted.
+- Valid MM/DD/YY dates must produce correct normalized dates.
+- Valid CSV imports must have zero rejected records.
+- Categorization must reflect transaction descriptions.
+- Spending and income totals must match imported transaction values.
+- Categories must display accurate counts and spending amounts.
+- Transfers must not contribute to spending or income.
+- Charts must render without browser runtime errors.
+- No hidden test-only elements or hardcoded expected results.
+- Never fake application readiness or suppress legitimate errors.
 
 TECHNICAL REQUIREMENTS:
 - Use native HTML, CSS, JavaScript, and browser APIs.
-- No npm dependencies, external libraries, CDNs, external
-  APIs, or server-side backend requirements.
+- No npm dependencies, external libraries, CDNs, external APIs,
+  or server-side backend requirements.
 - Use separate CSS and JavaScript files.
 - Use relative file paths.
-- Use textContent when rendering imported descriptions.
+- Use textContent for imported transaction descriptions.
 - Avoid inline scripts, styles, and event handlers.
+- Ensure HTML element IDs match JavaScript selectors.
+- Verify required DOM elements exist before manipulating them.
+- Handle asynchronous initialization properly.
 - Set document.body.dataset.appReady = "true" only after
   successful application initialization.
 - Validate all generated files before completion.
 
-EFFICIENCY:
+EXECUTION EFFICIENCY:
 - Plan the application structure before writing files.
 - Avoid redundant tool calls and repeated file reads.
 - Write complete functional files.
-- Prioritize CSV processing, categorization, accurate
-  financial calculations, and chart rendering.
-- Stop once the required functionality is implemented
-  and structural validation passes.
+- Prioritize accurate CSV processing, date parsing,
+  categorization, calculations, and chart rendering.
+- Correct underlying errors rather than suppressing symptoms.
+- Stop once implementation and structural validation are complete.
